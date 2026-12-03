@@ -1,0 +1,16 @@
+{
+	"name": "adf-ev-data-dev",
+	"properties": {
+		"trustModeClaimForMi": {
+			"value": "Disabled",
+			"editable": true,
+			"isExplicitlySet": false
+		}
+	},
+	"location": "centralindia",
+	"identity": {
+		"type": "SystemAssigned",
+		"principalId": "561014f4-3694-43a2-8158-2a223acc456d",
+		"tenantId": "7e121e9f-e312-425b-a737-63fd02fd9e95"
+	}
+}

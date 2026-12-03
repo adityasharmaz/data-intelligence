@@ -1,0 +1,218 @@
+{
+	"name": "pl_bronze_api_payment_load",
+	"properties": {
+		"activities": [
+			{
+				"name": "get_user_name",
+				"type": "WebActivity",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "GET",
+					"url": "https://kv-ev-data-dev.vault.azure.net/secrets/voltgridusername/?api-version=7.0",
+					"authentication": {
+						"type": "MSI",
+						"resource": "https://vault.azure.net"
+					}
+				}
+			},
+			{
+				"name": "get_user_password",
+				"type": "WebActivity",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "GET",
+					"url": "https://kv-ev-data-dev.vault.azure.net/secrets/voltgridpassword/?api-version=7.0",
+					"authentication": {
+						"type": "MSI",
+						"resource": "https://vault.azure.net"
+					}
+				}
+			},
+			{
+				"name": "get_api_login",
+				"type": "WebActivity",
+				"dependsOn": [
+					{
+						"activity": "get_user_name",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					},
+					{
+						"activity": "get_user_password",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"method": "POST",
+					"headers": {
+						"Content-Type": "application/json"
+					},
+					"url": "https://ev-project-navy-mu.vercel.app/api/auth/login/",
+					"body": {
+						"value": "@concat('{\"username\":\"', activity('get_user_name').output.value, '\",\"password\":\"', activity('get_user_password').output.value, '\"}')",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "assigning_token",
+				"type": "SetVariable",
+				"dependsOn": [
+					{
+						"activity": "get_api_login",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"variableName": "token_value",
+					"value": {
+						"value": "@activity('get_api_login').output.token",
+						"type": "Expression"
+					}
+				}
+			},
+			{
+				"name": "copy_data_paymets",
+				"type": "Copy",
+				"dependsOn": [
+					{
+						"activity": "assigning_token",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "RestSource",
+						"httpRequestTimeout": "00:01:40",
+						"requestInterval": "00.00:00:00.010",
+						"requestMethod": "GET",
+						"additionalHeaders": {
+							"Authorization": {
+								"value": "@concat('Token ', variables('token_value'))",
+								"type": "Expression"
+							}
+						},
+						"paginationRules": {
+							"supportRFC5988": "true"
+						}
+					},
+					"sink": {
+						"type": "JsonSink",
+						"storeSettings": {
+							"type": "AzureBlobFSWriteSettings"
+						},
+						"formatSettings": {
+							"type": "JsonWriteSettings",
+							"filePattern": "setOfObjects"
+						}
+					},
+					"enableStaging": false
+				},
+				"inputs": [
+					{
+						"referenceName": "ds_voltgrid_payments_src",
+						"type": "DatasetReference",
+						"parameters": {
+							"page": {
+								"value": "@pipeline().parameters.page",
+								"type": "Expression"
+							},
+							"size": {
+								"value": "@pipeline().parameters.size",
+								"type": "Expression"
+							},
+							"endpoint": {
+								"value": "@pipeline().parameters.endpoint",
+								"type": "Expression"
+							},
+							"updated_after": {
+								"value": "@pipeline().parameters.updated_after",
+								"type": "Expression"
+							},
+							"token": {
+								"value": "@variables('token_value')",
+								"type": "Expression"
+							}
+						}
+					}
+				],
+				"outputs": [
+					{
+						"referenceName": "ds_bronze_payments_sink",
+						"type": "DatasetReference",
+						"parameters": {
+							"file_path": "api/payments/ingestion_date=2026-10-16",
+							"file_name": "payments_page_1.json"
+						}
+					}
+				]
+			}
+		],
+		"parameters": {
+			"page": {
+				"type": "string"
+			},
+			"size": {
+				"type": "string"
+			},
+			"endpoint": {
+				"type": "string"
+			},
+			"updated_after": {
+				"type": "string"
+			}
+		},
+		"variables": {
+			"token_value": {
+				"type": "String"
+			}
+		},
+		"annotations": [],
+		"lastPublishTime": "2026-11-30T18:24:45Z"
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}
