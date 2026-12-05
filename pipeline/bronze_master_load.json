@@ -39,7 +39,7 @@
 						"value": "@json(string(activity('fetching_source_name').output.runOutput))",
 						"type": "Expression"
 					},
-					"batchCount": 10,
+					"batchCount": 5,
 					"activities": [
 						{
 							"name": "source_parallel_load",
