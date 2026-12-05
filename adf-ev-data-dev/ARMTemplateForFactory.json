@@ -1,0 +1,1237 @@
+{
+	"$schema": "http://schema.management.azure.com/schemas/2015-01-01/deploymentTemplate.json#",
+	"contentVersion": "1.0.0.0",
+	"parameters": {
+		"factoryName": {
+			"type": "string",
+			"metadata": "Data Factory name",
+			"defaultValue": "adf-ev-data-dev"
+		},
+		"ls_adls_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://evdatadev.dfs.core.windows.net/"
+		},
+		"ls_databricks_properties_typeProperties_existingClusterId": {
+			"type": "string",
+			"defaultValue": "1205-142159-ujm9c42j"
+		},
+		"ls_keyvault_properties_typeProperties_baseUrl": {
+			"type": "string",
+			"defaultValue": "https://kv-ev-data-dev.vault.azure.net/"
+		},
+		"ls_voltgrid_API_properties_typeProperties_url": {
+			"type": "string",
+			"defaultValue": "https://ev-project-navy-mu.vercel.app"
+		}
+	},
+	"variables": {
+		"factoryId": "[concat('Microsoft.DataFactory/factories/', parameters('factoryName'))]"
+	},
+	"resources": [
+		{
+			"name": "[concat(parameters('factoryName'), '/bronze_master_load')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "fetching_source_name",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Users/adityasharma3705@gmail.com/ev-intelligence/fetching_source_name"
+						},
+						"linkedServiceName": {
+							"referenceName": "ls_databricks",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "getting_source",
+						"type": "ForEach",
+						"dependsOn": [
+							{
+								"activity": "fetching_source_name",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"items": {
+								"value": "@json(string(activity('fetching_source_name').output.runOutput))",
+								"type": "Expression"
+							},
+							"batchCount": 10,
+							"activities": [
+								{
+									"name": "source_parallel_load",
+									"type": "ExecutePipeline",
+									"dependsOn": [],
+									"policy": {
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"pipeline": {
+											"referenceName": "pl_bronze_incremental_load",
+											"type": "PipelineReference"
+										},
+										"waitOnCompletion": true,
+										"parameters": {
+											"source_name": {
+												"value": "@item()",
+												"type": "Expression"
+											},
+											"load_type_override": {
+												"value": "@pipeline().parameters.load_type",
+												"type": "Expression"
+											}
+										}
+									}
+								}
+							]
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"load_type": {
+						"type": "string"
+					}
+				},
+				"variables": {
+					"source_name": {
+						"type": "String",
+						"defaultValue": "[[]"
+					}
+				},
+				"annotations": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/ls_databricks')]",
+				"[concat(variables('factoryId'), '/pipelines/pl_bronze_incremental_load')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/pl_bronze_api_payment_load')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "get_user_name",
+						"type": "WebActivity",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "GET",
+							"headers": {},
+							"url": "https://kv-ev-data-dev.vault.azure.net/secrets/voltgridusername/?api-version=7.0",
+							"authentication": {
+								"type": "MSI",
+								"resource": "https://vault.azure.net"
+							}
+						}
+					},
+					{
+						"name": "get_user_password",
+						"type": "WebActivity",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "GET",
+							"headers": {},
+							"url": "https://kv-ev-data-dev.vault.azure.net/secrets/voltgridpassword/?api-version=7.0",
+							"authentication": {
+								"type": "MSI",
+								"resource": "https://vault.azure.net"
+							}
+						}
+					},
+					{
+						"name": "get_api_login",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "get_user_name",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "get_user_password",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {
+								"Content-Type": "application/json"
+							},
+							"url": "https://ev-project-navy-mu.vercel.app/api/auth/login/",
+							"body": {
+								"value": "@concat('{\"username\":\"', activity('get_user_name').output.value, '\",\"password\":\"', activity('get_user_password').output.value, '\"}')",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "assigning_token",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "get_api_login",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "token_value",
+							"value": {
+								"value": "@activity('get_api_login').output.token",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "copy_data_paymets",
+						"type": "Copy",
+						"dependsOn": [
+							{
+								"activity": "assigning_token",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"source": {
+								"type": "RestSource",
+								"httpRequestTimeout": "00:01:40",
+								"requestInterval": "00.00:00:00.010",
+								"requestMethod": "GET",
+								"additionalHeaders": {
+									"Authorization": {
+										"value": "@concat('Token ', variables('token_value'))",
+										"type": "Expression"
+									}
+								},
+								"paginationRules": {
+									"supportRFC5988": "true"
+								}
+							},
+							"sink": {
+								"type": "JsonSink",
+								"storeSettings": {
+									"type": "AzureBlobFSWriteSettings"
+								},
+								"formatSettings": {
+									"type": "JsonWriteSettings",
+									"filePattern": "setOfObjects"
+								}
+							},
+							"enableStaging": false
+						},
+						"inputs": [
+							{
+								"referenceName": "ds_voltgrid_payments_src",
+								"type": "DatasetReference",
+								"parameters": {
+									"page": {
+										"value": "@pipeline().parameters.page",
+										"type": "Expression"
+									},
+									"size": {
+										"value": "@pipeline().parameters.size",
+										"type": "Expression"
+									},
+									"endpoint": {
+										"value": "@pipeline().parameters.endpoint",
+										"type": "Expression"
+									},
+									"updated_after": {
+										"value": "@pipeline().parameters.updated_after",
+										"type": "Expression"
+									},
+									"token": {
+										"value": "@variables('token_value')",
+										"type": "Expression"
+									}
+								}
+							}
+						],
+						"outputs": [
+							{
+								"referenceName": "ds_bronze_payments_sink",
+								"type": "DatasetReference",
+								"parameters": {
+									"file_path": "api/payments/ingestion_date=2026-10-16",
+									"file_name": "payments_page_1.json"
+								}
+							}
+						]
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"page": {
+						"type": "string"
+					},
+					"size": {
+						"type": "string"
+					},
+					"endpoint": {
+						"type": "string"
+					},
+					"updated_after": {
+						"type": "string"
+					}
+				},
+				"variables": {
+					"token_value": {
+						"type": "String"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-11-30T18:24:45Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/datasets/ds_voltgrid_payments_src')]",
+				"[concat(variables('factoryId'), '/datasets/ds_bronze_payments_sink')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/pl_bronze_incremental_load')]",
+			"type": "Microsoft.DataFactory/factories/pipelines",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"activities": [
+					{
+						"name": "read_control_table",
+						"type": "DatabricksNotebook",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Workspace/Users/adityasharma3705@gmail.com/ev-intelligence/reading_ctl_table.ipynb",
+							"baseParameters": {
+								"source_name": {
+									"value": "@pipeline().parameters.source_name",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "ls_databricks",
+							"type": "LinkedServiceReference"
+						}
+					},
+					{
+						"name": "set_endpoint",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read_control_table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "endpoint",
+							"value": {
+								"value": "@json(activity('read_control_table').output.runOutput).endpoint",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "set_sink_file_path",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read_control_table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "sink_base_path",
+							"value": {
+								"value": "@json(activity('read_control_table').output.runOutput).sink_base_path",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "set_file_prefix",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read_control_table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "file_prefix",
+							"value": {
+								"value": "@json(activity('read_control_table').output.runOutput).file_prefix",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set_page_size",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read_control_table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "page_size",
+							"value": {
+								"value": "@json(activity('read_control_table').output.runOutput).page_size",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "set_watermark",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "read_control_table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "last_watermark",
+							"value": {
+								"value": "@if(\n  and(\n    not(empty(pipeline().parameters.load_type_override)),\n    equals(pipeline().parameters.load_type_override, 'full')\n  ),\n  '1900-01-01T00:00:00Z',\n  activity('read_control_table').output.runOutput.last_watermark\n)",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set_ingestion_date",
+						"type": "SetVariable",
+						"state": "Inactive",
+						"onInactiveMarkAs": "Succeeded",
+						"dependsOn": [
+							{
+								"activity": "read_control_table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "ingestion_date",
+							"value": {
+								"value": "@formatDateTime(utcnow(), 'yyyy-MM-dd')",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "Set_run_ts",
+						"type": "SetVariable",
+						"state": "Inactive",
+						"onInactiveMarkAs": "Succeeded",
+						"dependsOn": [
+							{
+								"activity": "read_control_table",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "run_ts",
+							"value": {
+								"value": "@utcnow()",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "get_user_name",
+						"type": "WebActivity",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "GET",
+							"headers": {},
+							"url": "https://kv-ev-data-dev.vault.azure.net/secrets/voltgridusername/?api-version=7.0",
+							"authentication": {
+								"type": "MSI",
+								"resource": "https://vault.azure.net"
+							}
+						}
+					},
+					{
+						"name": "get_user_password",
+						"type": "WebActivity",
+						"dependsOn": [],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "GET",
+							"headers": {},
+							"url": "https://kv-ev-data-dev.vault.azure.net/secrets/voltgridpassword/?api-version=7.0",
+							"authentication": {
+								"type": "MSI",
+								"resource": "https://vault.azure.net"
+							}
+						}
+					},
+					{
+						"name": "get_api_login",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "get_user_name",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "get_user_password",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "POST",
+							"headers": {
+								"Content-Type": "application/json"
+							},
+							"url": "https://ev-project-navy-mu.vercel.app/api/auth/login/",
+							"body": {
+								"value": "@concat('{\"username\":\"', activity('get_user_name').output.value, '\",\"password\":\"', activity('get_user_password').output.value, '\"}')",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "assigning_token",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "get_api_login",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "token",
+							"value": {
+								"value": "@activity('get_api_login').output.token",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "API_data_fetching",
+						"type": "WebActivity",
+						"dependsOn": [
+							{
+								"activity": "assigning_token",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "set_endpoint",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set_page_size",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "set_watermark",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"method": "GET",
+							"headers": {
+								"Authorization": {
+									"value": "@concat('Token ',variables('token'))",
+									"type": "Expression"
+								}
+							},
+							"url": {
+								"value": "@concat('https://ev-project-navy-mu.vercel.app',variables('endpoint'),'?page=1&page_size=',string(variables('page_size')),'&updated_after=',encodeUriComponent(variables('last_watermark'))\n)",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "total_pages",
+						"type": "SetVariable",
+						"dependsOn": [
+							{
+								"activity": "API_data_fetching",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "total_page",
+							"value": {
+								"value": "@activity('API_data_fetching').output.pagination.total_pages",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "set_current_page",
+						"type": "SetVariable",
+						"state": "Active",
+						"onInactiveMarkAs": "Succeeded",
+						"dependsOn": [
+							{
+								"activity": "total_pages",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"variableName": "var_temp",
+							"value": {
+								"value": "@int(1)",
+								"type": "Expression"
+							}
+						}
+					},
+					{
+						"name": "fetching_all_pages",
+						"type": "Until",
+						"dependsOn": [
+							{
+								"activity": "set_current_page",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "set_endpoint",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "set_sink_file_path",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "Set_page_size",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							},
+							{
+								"activity": "set_watermark",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"userProperties": [],
+						"typeProperties": {
+							"expression": {
+								"value": "@greater(variables('current_page'),variables('total_page'))",
+								"type": "Expression"
+							},
+							"activities": [
+								{
+									"name": "copy_data_paymets",
+									"type": "Copy",
+									"dependsOn": [
+										{
+											"activity": "re_token",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"source": {
+											"type": "RestSource",
+											"httpRequestTimeout": "00:01:40",
+											"requestInterval": "00.00:00:00.010",
+											"requestMethod": "GET",
+											"additionalHeaders": {
+												"Authorization": {
+													"value": "@concat('Token ', variables('token'))",
+													"type": "Expression"
+												}
+											},
+											"paginationRules": {
+												"supportRFC5988": "true"
+											}
+										},
+										"sink": {
+											"type": "JsonSink",
+											"storeSettings": {
+												"type": "AzureBlobFSWriteSettings"
+											},
+											"formatSettings": {
+												"type": "JsonWriteSettings",
+												"filePattern": "setOfObjects"
+											}
+										},
+										"enableStaging": false
+									},
+									"inputs": [
+										{
+											"referenceName": "ds_voltgrid_payments_src",
+											"type": "DatasetReference",
+											"parameters": {
+												"page": {
+													"value": "@string(variables('current_page'))",
+													"type": "Expression"
+												},
+												"size": {
+													"value": "@variables('page_size')",
+													"type": "Expression"
+												},
+												"endpoint": {
+													"value": "@variables('endpoint')",
+													"type": "Expression"
+												},
+												"updated_after": {
+													"value": "@variables('last_watermark')",
+													"type": "Expression"
+												},
+												"token": {
+													"value": "@variables('token')",
+													"type": "Expression"
+												}
+											}
+										}
+									],
+									"outputs": [
+										{
+											"referenceName": "ds_bronze_payments_sink",
+											"type": "DatasetReference",
+											"parameters": {
+												"file_path": {
+													"value": "@concat(variables('sink_base_path'),'/ingestion_date=',formatDateTime(utcNow(),'yyyy-MM-dd'),'/run_id=',pipeline().RunId)",
+													"type": "Expression"
+												},
+												"file_name": {
+													"value": "@concat(variables('file_prefix'),'_',string(add(variables('current_page'),1)))",
+													"type": "Expression"
+												}
+											}
+										}
+									]
+								},
+								{
+									"name": "updating_current_page",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "copy_data_paymets",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "current_page",
+										"value": {
+											"value": "@add(variables('var_temp'),1)",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "updating_var_temp",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "updating_current_page",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "var_temp",
+										"value": {
+											"value": "@variables('current_page')",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "re_login",
+									"type": "WebActivity",
+									"dependsOn": [],
+									"policy": {
+										"timeout": "0.12:00:00",
+										"retry": 0,
+										"retryIntervalInSeconds": 30,
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"method": "POST",
+										"headers": {
+											"Content-Type": "application/json"
+										},
+										"url": "https://ev-project-navy-mu.vercel.app/api/auth/login/",
+										"body": {
+											"value": "@concat('{\"user_name\":\"',activity('get_user_name').output.value,'\",\"password\":\"',activity('get_user_password').output.value,'\"}')",
+											"type": "Expression"
+										}
+									}
+								},
+								{
+									"name": "re_token",
+									"type": "SetVariable",
+									"dependsOn": [
+										{
+											"activity": "re_login",
+											"dependencyConditions": [
+												"Succeeded"
+											]
+										}
+									],
+									"policy": {
+										"secureOutput": false,
+										"secureInput": false
+									},
+									"userProperties": [],
+									"typeProperties": {
+										"variableName": "token",
+										"value": {
+											"value": "@activity('re_login').output.token",
+											"type": "Expression"
+										}
+									}
+								}
+							],
+							"timeout": "0.12:00:00"
+						}
+					},
+					{
+						"name": "updating_watermark_value",
+						"type": "DatabricksNotebook",
+						"dependsOn": [
+							{
+								"activity": "fetching_all_pages",
+								"dependencyConditions": [
+									"Succeeded"
+								]
+							}
+						],
+						"policy": {
+							"timeout": "0.12:00:00",
+							"retry": 0,
+							"retryIntervalInSeconds": 30,
+							"secureOutput": false,
+							"secureInput": false
+						},
+						"userProperties": [],
+						"typeProperties": {
+							"notebookPath": "/Workspace/Users/adityasharma3705@gmail.com/ev-intelligence/updating_watermark.ipynb",
+							"baseParameters": {
+								"source_name": {
+									"value": "@pipeline().parameters.source_name",
+									"type": "Expression"
+								},
+								"new_watermark": {
+									"value": "@utcNow()",
+									"type": "Expression"
+								}
+							}
+						},
+						"linkedServiceName": {
+							"referenceName": "ls_databricks",
+							"type": "LinkedServiceReference"
+						}
+					}
+				],
+				"policy": {
+					"elapsedTimeMetric": {}
+				},
+				"parameters": {
+					"source_name": {
+						"type": "string",
+						"defaultValue": "payments"
+					},
+					"load_type_override": {
+						"type": "string"
+					}
+				},
+				"variables": {
+					"token": {
+						"type": "String"
+					},
+					"endpoint": {
+						"type": "String"
+					},
+					"sink_base_path": {
+						"type": "String"
+					},
+					"file_prefix": {
+						"type": "String"
+					},
+					"page_size": {
+						"type": "String"
+					},
+					"last_watermark": {
+						"type": "String"
+					},
+					"ingestion_date": {
+						"type": "String"
+					},
+					"current_page": {
+						"type": "Integer",
+						"defaultValue": 1
+					},
+					"total_page": {
+						"type": "Integer"
+					},
+					"run_ts": {
+						"type": "String"
+					},
+					"var_temp": {
+						"type": "Integer"
+					}
+				},
+				"annotations": [],
+				"lastPublishTime": "2026-12-02T17:17:58Z"
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/ls_databricks')]",
+				"[concat(variables('factoryId'), '/datasets/ds_voltgrid_payments_src')]",
+				"[concat(variables('factoryId'), '/datasets/ds_bronze_payments_sink')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ds_bronze_payments_sink')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "ls_adls",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"file_path": {
+						"type": "string",
+						"defaultValue": "api/payments/ingestion_date=2026-10-16"
+					},
+					"file_name": {
+						"type": "string",
+						"defaultValue": "payments_page_1.json"
+					}
+				},
+				"annotations": [],
+				"type": "Json",
+				"typeProperties": {
+					"location": {
+						"type": "AzureBlobFSLocation",
+						"fileName": {
+							"value": "@dataset().file_name",
+							"type": "Expression"
+						},
+						"folderPath": {
+							"value": "@dataset().file_path",
+							"type": "Expression"
+						},
+						"fileSystem": "bronze"
+					}
+				},
+				"schema": {}
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/ls_adls')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ds_voltgrid_payments_src')]",
+			"type": "Microsoft.DataFactory/factories/datasets",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"linkedServiceName": {
+					"referenceName": "ls_voltgrid_API",
+					"type": "LinkedServiceReference"
+				},
+				"parameters": {
+					"page": {
+						"type": "string",
+						"defaultValue": "1"
+					},
+					"size": {
+						"type": "string",
+						"defaultValue": "1000"
+					},
+					"endpoint": {
+						"type": "string",
+						"defaultValue": "/api/db/payments/"
+					},
+					"updated_after": {
+						"type": "string",
+						"defaultValue": "1900-01-01T00:00:00Z"
+					},
+					"token": {
+						"type": "string"
+					}
+				},
+				"annotations": [],
+				"type": "RestResource",
+				"typeProperties": {
+					"relativeUrl": {
+						"value": "@concat('dataset().endpoint','?page=',string(dataset().page),'&page_size=',string(dataset().size),'&updated_after=',encodeUriComponent(dataset().updated_after)\n)",
+						"type": "Expression"
+					}
+				},
+				"schema": []
+			},
+			"dependsOn": [
+				"[concat(variables('factoryId'), '/linkedServices/ls_voltgrid_API')]"
+			]
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ls_adls')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureBlobFS",
+				"typeProperties": {
+					"url": "[parameters('ls_adls_properties_typeProperties_url')]"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ls_databricks')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureDatabricks",
+				"typeProperties": {
+					"domain": "https://adb-7405612569633376.16.azuredatabricks.net",
+					"authentication": "MSI",
+					"workspaceResourceId": "/subscriptions/18989a97-0470-47c7-a45d-92736d00fde3/resourceGroups/rg-ev-intelligence-dev/providers/Microsoft.Databricks/workspaces/dbw-ev-intelligence-dev",
+					"existingClusterId": "[parameters('ls_databricks_properties_typeProperties_existingClusterId')]"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ls_keyvault')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "AzureKeyVault",
+				"typeProperties": {
+					"baseUrl": "[parameters('ls_keyvault_properties_typeProperties_baseUrl')]"
+				}
+			},
+			"dependsOn": []
+		},
+		{
+			"name": "[concat(parameters('factoryName'), '/ls_voltgrid_API')]",
+			"type": "Microsoft.DataFactory/factories/linkedServices",
+			"apiVersion": "2018-06-01",
+			"properties": {
+				"annotations": [],
+				"type": "RestService",
+				"typeProperties": {
+					"url": "[parameters('ls_voltgrid_API_properties_typeProperties_url')]",
+					"enableServerCertificateValidation": true,
+					"authenticationType": "Anonymous"
+				}
+			},
+			"dependsOn": []
+		}
+	]
+}
