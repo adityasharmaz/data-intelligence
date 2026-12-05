@@ -698,7 +698,7 @@
 				"type": "String"
 			},
 			"page_size": {
-				"type": "String"
+				"type": "Integer"
 			},
 			"last_watermark": {
 				"type": "String"
