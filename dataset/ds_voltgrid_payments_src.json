@@ -30,7 +30,7 @@
 		"type": "RestResource",
 		"typeProperties": {
 			"relativeUrl": {
-				"value": "@concat('dataset().endpoint','?page=',string(dataset().page),'&page_size=',string(dataset().size),'&updated_after=',encodeUriComponent(dataset().updated_after)\n)",
+				"value": "@concat(dataset().endpoint,'?page=',string(dataset().page),'&page_size=',string(dataset().size),'&updated_after=',encodeUriComponent(dataset().updated_after)\n)",
 				"type": "Expression"
 			}
 		},
