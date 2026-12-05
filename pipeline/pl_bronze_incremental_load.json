@@ -605,7 +605,7 @@
 								},
 								"url": "https://ev-project-navy-mu.vercel.app/api/auth/login/",
 								"body": {
-									"value": "@concat('{\"user_name\":\"',activity('get_user_name').output.value,'\",\"password\":\"',activity('get_user_password').output.value,'\"}')",
+									"value": "@concat('{\"username\":\"', activity('get_user_name').output.value, '\",\"password\":\"', activity('get_user_password').output.value, '\"}')",
 									"type": "Expression"
 								}
 							}
