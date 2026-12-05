@@ -47,7 +47,7 @@
 				"typeProperties": {
 					"variableName": "endpoint",
 					"value": {
-						"value": "@json(activity('read_control_table').output.runOutput).endpoint",
+						"value": "@activity('read_control_table').output.runOutput.endpoint",
 						"type": "Expression"
 					}
 				}
@@ -71,7 +71,7 @@
 				"typeProperties": {
 					"variableName": "sink_base_path",
 					"value": {
-						"value": "@json(activity('read_control_table').output.runOutput).sink_base_path",
+						"value": "@activity('read_control_table').output.runOutput.sink_base_path",
 						"type": "Expression"
 					}
 				}
@@ -95,7 +95,7 @@
 				"typeProperties": {
 					"variableName": "file_prefix",
 					"value": {
-						"value": "@json(activity('read_control_table').output.runOutput).file_prefix",
+						"value": "@activity('read_control_table').output.runOutput.file_prefix",
 						"type": "Expression"
 					}
 				}
@@ -119,7 +119,7 @@
 				"typeProperties": {
 					"variableName": "page_size",
 					"value": {
-						"value": "@json(activity('read_control_table').output.runOutput).page_size",
+						"value": "@activity('read_control_table').output.runOutput.page_size",
 						"type": "Expression"
 					}
 				}
@@ -678,8 +678,7 @@
 		],
 		"parameters": {
 			"source_name": {
-				"type": "string",
-				"defaultValue": "payments"
+				"type": "string"
 			},
 			"load_type_override": {
 				"type": "string"
