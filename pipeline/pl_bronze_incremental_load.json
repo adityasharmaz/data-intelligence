@@ -177,6 +177,8 @@
 			{
 				"name": "Set_run_ts",
 				"type": "SetVariable",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
 				"dependsOn": [
 					{
 						"activity": "read_control_table",
@@ -483,7 +485,7 @@
 									"type": "DatasetReference",
 									"parameters": {
 										"file_path": {
-											"value": "@concat(variables('sink_base_path'),'/ingestion_date=',formatDateTime(utcNow(),'yyyy-MM-dd'))",
+											"value": "@concat(variables('sink_base_path'),'/ingestion_date=',formatDateTime(utcNow(),'yyyy-MM-dd'),'/run_id=',pipeline().RunId)",
 											"type": "Expression"
 										},
 										"file_name": {
@@ -621,7 +623,7 @@
 							"type": "Expression"
 						},
 						"new_watermark": {
-							"value": "@variables('run_ts')",
+							"value": "@utcNow()",
 							"type": "Expression"
 						}
 					}
