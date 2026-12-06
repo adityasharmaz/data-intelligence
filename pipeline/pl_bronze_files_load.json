@@ -5,6 +5,8 @@
 			{
 				"name": "copy_config_files",
 				"type": "Copy",
+				"state": "Inactive",
+				"onInactiveMarkAs": "Succeeded",
 				"dependsOn": [],
 				"policy": {
 					"timeout": "0.12:00:00",
@@ -150,7 +152,7 @@
 							},
 							"inputs": [
 								{
-									"referenceName": "ds_config_src",
+									"referenceName": "ds_invoice_src",
 									"type": "DatasetReference"
 								}
 							],
@@ -268,7 +270,7 @@
 							},
 							"inputs": [
 								{
-									"referenceName": "ds_config_src",
+									"referenceName": "ds_reports_src",
 									"type": "DatasetReference"
 								}
 							],
