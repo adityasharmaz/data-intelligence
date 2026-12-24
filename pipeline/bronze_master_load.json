@@ -39,6 +39,7 @@
 						"value": "@json(string(activity('fetching_source_name').output.runOutput))",
 						"type": "Expression"
 					},
+					"isSequential": false,
 					"batchCount": 5,
 					"activities": [
 						{
